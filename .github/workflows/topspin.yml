@@ -1,0 +1,73 @@
+name: Топ-Спин — сбор статистики (Игорь, папа, Борис TTW)
+
+# Раз в час проверяет topspin-club.ru. Если появились новые турниры —
+# дописывает их в data.json и коммитит. Если нового нет — ничего не меняет.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [topspin-actions]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/topspin.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: topspin-data
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Установить зависимости
+        run: pip install --quiet beautifulsoup4 lxml
+
+      - name: Собрать новые турниры
+        id: scrape
+        run: |
+          set -e
+          python3 scripts/known.py data.json > /tmp/known.json
+          set +e
+          out=$(python3 scripts/topspin_scrape.py /tmp/known.json /tmp/snap.json)
+          code=$?
+          set -e
+          echo "$out"
+          echo "result=$out" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ]; then
+            echo "::error::Сборщик завершился с кодом $code: $out"
+            exit "$code"
+          fi
+          if [[ "$out" == NEW* ]]; then
+            python3 scripts/merge.py data.json /tmp/snap.json /tmp/data.json
+            mv /tmp/data.json data.json
+          fi
+
+      # Только для пробных запусков из ветки topspin-actions: записать результат,
+      # чтобы было видно, что сбор на серверах GitHub работает.
+      - name: Отметка пробного запуска
+        if: github.event_name == 'push'
+        run: |
+          echo "$(date -u +%FT%TZ) ${{ steps.scrape.outputs.result }}" > .github/last-run.txt
+
+      - name: Сохранить изменения
+        run: |
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
+            echo "Изменений нет"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add -A data.json .github/last-run.txt 2>/dev/null || git add -A data.json
+          git commit -m "Топ-Спин: ${{ steps.scrape.outputs.result }}"
+          git push
