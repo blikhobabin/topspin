@@ -6,8 +6,6 @@ on:
   schedule:
     - cron: "23 * * * *"
   workflow_dispatch:
-  push:
-    branches: [topspin-actions]
 
 permissions:
   contents: write
@@ -50,13 +48,6 @@ jobs:
             mv /tmp/data.json data.json
           fi
 
-      # Только для пробных запусков из ветки topspin-actions: записать результат,
-      # чтобы было видно, что сбор на серверах GitHub работает.
-      - name: Отметка пробного запуска
-        if: github.event_name == 'push'
-        run: |
-          echo "$(date -u +%FT%TZ) ${{ steps.scrape.outputs.result }}" > .github/last-run.txt
-
       - name: Сохранить изменения
         run: |
           if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
@@ -65,6 +56,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
-          git add -A data.json .github/last-run.txt 2>/dev/null || git add -A data.json
+          git add data.json
           git commit -m "Топ-Спин: ${{ steps.scrape.outputs.result }}"
           git push
