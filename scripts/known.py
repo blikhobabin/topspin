@@ -16,3 +16,4 @@ for player, ts in by.items():
     ts.sort(key=lambda t: t["date"], reverse=True)
     out.setdefault(player, {"ids": [], "last": ""})["ids"] = [t["id"] for t in ts[:15]]
 print(json.dumps(out, separators=(",", ":")))
+
