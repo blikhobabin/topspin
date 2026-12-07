@@ -8,9 +8,6 @@ on:
   workflow_dispatch:
   push:
     branches: [topspin-actions]
-    paths:
-      - "scripts/**"
-      - ".github/workflows/topspin.yml"
 
 permissions:
   contents: write
